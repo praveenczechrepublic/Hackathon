@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kyndryl Team Matcher - Enhanced</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #FAFAFA;
+            color: #54565A;
+        }
+        
+        h1, h2, h3, h4, h5 {
+            color: #1A3D3D;
+        }
+        
+        .kyndryl-card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(26, 61, 61, 0.08);
+            transition: box-shadow 0.3s ease;
+        }
+        
+        .kyndryl-card:hover {
+            box-shadow: 0 4px 16px rgba(26, 61, 61, 0.12);
+        }
+        
+        .btn-primary {
+            background: #EE3124;
+            transition: all 0.2s ease;
+        }
+        
+        .btn-primary:hover {
+            background: #D42A1F;
+            box-shadow: 0 4px 12px rgba(238, 49, 36, 0.25);
+        }
+        
+        .btn-primary:disabled {
+            background: #CCC;
+            cursor: not-allowed;
+        }
+        
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #EE3124;
+            box-shadow: 0 0 0 3px rgba(238, 49, 36, 0.1);
+        }
+        
+        .tab-active {
+            background: #EE3124;
+            color: white !important;
+        }
+        
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .project-card {
+            animation: fadeInUp 0.5s ease-out;
+        }
+
+        .stat-card {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            max-width: 900px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            animation: slideUp 0.3s ease-out;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const AVAILABLE_SKILLS = [
+            'React', 'Python', 'Node.js', 'UI/UX Design', 'Machine Learning',
+            'Data Analysis', 'Backend Dev', 'Frontend Dev', 'DevOps', 'Product Management',
+            'Business Analysis', 'AWS', 'Azure', 'Database Design', 'API Development',
+            'Java', 'C++', 'Go', 'Docker', 'Kubernetes', 'AI/ML', 'Cloud Architecture'
+        ];
+
+        const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+        const SAMPLE_IDEAS = [
+            {
+                id: 1,
+                title: 'Smart Infrastructure Monitor',
+                description: 'AI-powered predictive maintenance for data centers',
+                problemStatement: 'Data centers lack predictive maintenance',
+                solutionDescription: 'ML-based monitoring system',
+                valueProposition: 'Reduce downtime by 75%',
+                requiredSkills: ['Python', 'Machine Learning', 'AWS'],
+                teamSize: 3,
+                timeCommitment: 'Weekend - 15-20 hours',
+                requiredAvailability: ['Saturday', 'Sunday'],
+                owner: 'John Doe',
+                ownerEmail: 'john.doe@kyndryl.com',
+                approvedMembers: [],
+                teamMembers: []
+            }
+        ];
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [members, setMembers] = useState([]);
+            const [ideas, setIdeas] = useState(SAMPLE_IDEAS);
+            const [showTeamModal, setShowTeamModal] = useState(false);
+            const [showDetailsModal, setShowDetailsModal] = useState(false);
+            const [selectedProject, setSelectedProject] = useState(null);
+            const [detailsType, setDetailsType] = useState('');
+            const [editingMember, setEditingMember] = useState(null);
+
+            const [memberForm, setMemberForm] = useState({
+                name: '',
+                email: '',
+                skills: [],
+                availability: [],
+                experience: '',
+                hoursPerWeek: 15
+            });
+
+            const [teamMemberForm, setTeamMemberForm] = useState({
+                name: '',
+                email: '',
+                role: '',
+                skills: [],
+                phone: '',
+                linkedIn: ''
+            });
+
+            // Get unique team owners
+            const getTeamOwners = () => {
+                const owners = new Set(ideas.map(idea => idea.owner));
+                return Array.from(owners);
+            };
+
+            // Get total team members count
+            const getTotalTeamMembers = () => {
+                return ideas.reduce((sum, idea) => sum + (idea.teamMembers?.length || 0), 0);
+            };
+
+            const openTeamModal = (idea) => {
+                setSelectedProject(idea);
+                setShowTeamModal(true);
+                setTeamMemberForm({
+                    name: '',
+                    email: '',
+                    role: '',
+                    skills: [],
+                    phone: '',
+                    linkedIn: ''
+                });
+            };
+
+            const closeTeamModal = () => {
+                setShowTeamModal(false);
+                setSelectedProject(null);
+            };
+
+            const openDetailsModal = (type) => {
+                setDetailsType(type);
+                setShowDetailsModal(true);
+            };
+
+            const closeDetailsModal = () => {
+                setShowDetailsModal(false);
+                setDetailsType('');
+            };
+
+            const handleAddTeamMember = (e) => {
+                e.preventDefault();
+                if (!selectedProject) return;
+
+                const newTeamMember = {
+                    id: Date.now(),
+                    ...teamMemberForm,
+                    addedAt: new Date().toISOString()
+                };
+
+                setIdeas(ideas.map(idea => {
+                    if (idea.id === selectedProject.id) {
+                        const teamMembers = idea.teamMembers || [];
+                        if (teamMembers.length >= idea.teamSize) {
+                            alert('⚠️ Team is already full!');
+                            return idea;
+                        }
+                        return {
+                            ...idea,
+                            teamMembers: [...teamMembers, newTeamMember]
+                        };
+                    }
+                    return idea;
+                }));
+
+                setTeamMemberForm({
+                    name: '',
+                    email: '',
+                    role: '',
+                    skills: [],
+                    phone: '',
+                    linkedIn: ''
+                });
+
+                alert('✅ Team member added successfully!');
+            };
+
+            const removeTeamMember = (projectId, memberId) => {
+                if (!confirm('Are you sure you want to remove this team member?')) return;
+
+                setIdeas(ideas.map(idea => {
+                    if (idea.id === projectId) {
+                        return {
+                            ...idea,
+                            teamMembers: idea.teamMembers.filter(m => m.id !== memberId)
+                        };
+                    }
+                    return idea;
+                }));
+                alert('✅ Team member removed successfully!');
+            };
+
+            const toggleSkill = (skill) => {
+                const skills = memberForm.skills.includes(skill)
+                    ? memberForm.skills.filter(s => s !== skill)
+                    : [...memberForm.skills, skill];
+                setMemberForm({ ...memberForm, skills });
+            };
+
+            const toggleDay = (day) => {
+                const availability = memberForm.availability.includes(day)
+                    ? memberForm.availability.filter(d => d !== day)
+                    : [...memberForm.availability, day];
+                setMemberForm({ ...memberForm, availability });
+            };
+
+            const handleMemberSubmit = (e) => {
+                e.preventDefault();
+                if (editingMember) {
+                    setMembers(members.map(m => m.id === editingMember.id ? { ...memberForm, id: editingMember.id } : m));
+                    setEditingMember(null);
+                    alert('✅ Member updated successfully!');
+                } else {
+                    const newMember = { ...memberForm, id: Date.now() };
+                    setMembers([...members, newMember]);
+                    alert('✅ Member registered successfully!');
+                }
+                setMemberForm({
+                    name: '',
+                    email: '',
+                    skills: [],
+                    availability: [],
+                    experience: '',
+                    hoursPerWeek: 15
+                });
+            };
+
+            const editMember = (member) => {
+                setEditingMember(member);
+                setMemberForm(member);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            const deleteMember = (id) => {
+                if (confirm('Are you sure you want to delete this member?')) {
+                    setMembers(members.filter(m => m.id !== id));
+                    alert('✅ Member deleted successfully!');
+                }
+            };
+
+            const handleFileUpload = (event, type) => {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const sheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[sheetName];
+                        const jsonData = XLSX.utils.sheet_to_json(worksheet);
+
+                        if (type === 'ideas') {
+                            const processedIdeas = jsonData.map((row, idx) => ({
+                                id: Date.now() + idx,
+                                title: row['Team Name'] || row.Title || row.title || `Project ${idx + 1}`,
+                                description: row['Solution Description'] || row.Description || row.description || '',
+                                problemStatement: row['Problem Statement'] || row.problemStatement || '',
+                                solutionDescription: row['Solution Description'] || row.solutionDescription || '',
+                                valueProposition: row['Value Proposition'] || row.valueProposition || '',
+                                owner: row['Team Owner Name'] || row.Owner || row.owner || '',
+                                ownerEmail: row['Email ID'] || row['Owner Email'] || row.ownerEmail || '',
+                                requiredSkills: (row['Required Skills'] || row.requiredSkills || '').split(',').map(s => s.trim()).filter(Boolean),
+                                teamSize: parseInt(row['Team Size'] || row.teamSize || '3'),
+                                timeCommitment: row['Time Commitment'] || row.timeCommitment || 'TBD',
+                                requiredAvailability: (row['Required Availability'] || row.requiredAvailability || '').split(',').map(s => s.trim()).filter(Boolean),
+                                approvedMembers: [],
+                                teamMembers: []
+                            }));
+                            
+                            setIdeas(prev => [...prev, ...processedIdeas]);
+                            alert(`✅ Successfully imported ${processedIdeas.length} ideas!`);
+                        }
+                        event.target.value = '';
+                    } catch (error) {
+                        console.error('Error processing file:', error);
+                        alert('❌ Error processing file: ' + error.message);
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            };
+
+            const exportToExcel = (type) => {
+                if (type === 'members') {
+                    const ws = XLSX.utils.json_to_sheet(members);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "Members");
+                    XLSX.writeFile(wb, "Kyndryl_Members.xlsx");
+                } else {
+                    const ws = XLSX.utils.json_to_sheet(ideas);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "Ideas");
+                    XLSX.writeFile(wb, "Kyndryl_Project_Ideas.xlsx");
+                }
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col">
+                    {/* Header */}
+                    <header style={{backgroundColor: '#EE3124'}} className="py-6 shadow-lg">
+                        <div className="max-w-7xl mx-auto px-6">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-4">
+                                    <div className="text-4xl">🚀</div>
+                                    <div>
+                                        <h1 className="text-2xl font-bold" style={{color: '#FFFFFF'}}>Kyndryl Team Matcher</h1>
+                                        <p className="text-sm" style={{color: '#FFFFFF'}}>Agentic AI Hackathon 2025</p>
+                                    </div>
+                                </div>
+                                <div className="text-right">
+                                    <div className="text-sm" style={{color: '#FFFFFF'}}>Smart Team Formation</div>
+                                </div>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Navigation */}
+                    <nav className="bg-white border-b border-gray-200 sticky top-0 z-10 shadow-sm">
+                        <div className="max-w-7xl mx-auto px-6">
+                            <div className="flex gap-2 py-4">
+                                {['dashboard', 'hackathon', 'members', 'ideas'].map(tab => (
+                                    <button
+                                        key={tab}
+                                        onClick={() => setActiveTab(tab)}
+                                        className={`px-6 py-3 rounded-lg font-bold text-sm transition-all ${
+                                            activeTab === tab ? 'tab-active' : 'bg-gray-100 hover:bg-gray-200'
+                                        }`}
+                                        style={{color: activeTab === tab ? '#FFFFFF' : '#1A3D3D'}}
+                                    >
+                                        {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </nav>
+
+                    {/* Team Member Modal */}
+                    {showTeamModal && selectedProject && (
+                        <div className="modal-overlay" onClick={closeTeamModal}>
+                            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+                                <div className="p-6 border-b" style={{borderColor: '#E6E7E8'}}>
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <h3 className="text-2xl font-bold" style={{color: '#1A3D3D'}}>Manage Team</h3>
+                                            <p className="text-sm" style={{color: '#54565A'}}>{selectedProject.title}</p>
+                                        </div>
+                                        <button
+                                            onClick={closeTeamModal}
+                                            className="text-gray-500 hover:text-gray-700 text-2xl"
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+                                    <div className="mt-4 flex gap-4 text-sm">
+                                        <div className="px-4 py-2 rounded-lg" style={{backgroundColor: '#E6F4F1'}}>
+                                            <span className="font-bold" style={{color: '#00A878'}}>
+                                                {selectedProject.teamMembers?.length || 0} / {selectedProject.teamSize}
+                                            </span> members
+                                        </div>
+                                        <div className="px-4 py-2 rounded-lg" style={{
+                                            backgroundColor: (selectedProject.teamMembers?.length || 0) >= selectedProject.teamSize ? '#00A878' : '#FEE8E6',
+                                            color: (selectedProject.teamMembers?.length || 0) >= selectedProject.teamSize ? '#FFFFFF' : '#EE3124'
+                                        }}>
+                                            {(selectedProject.teamMembers?.length || 0) >= selectedProject.teamSize ? '✓ Team Full' : `${selectedProject.teamSize - (selectedProject.teamMembers?.length || 0)} spots left`}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="p-6">
+                                    {/* Current Team Members */}
+                                    {selectedProject.teamMembers && selectedProject.teamMembers.length > 0 && (
+                                        <div className="mb-6">
+                                            <h4 className="font-bold mb-3" style={{color: '#1A3D3D'}}>Current Team Members</h4>
+                                            <div className="space-y-3">
+                                                {selectedProject.teamMembers.map(member => (
+                                                    <div key={member.id} className="border-2 border-gray-200 rounded-lg p-4 flex items-start justify-between">
+                                                        <div className="flex-1">
+                                                            <div className="flex items-center gap-3 mb-2">
+                                                                <div className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold" style={{backgroundColor: '#1A3D3D'}}>
+                                                                    {member.name.split(' ').map(n => n[0]).join('')}
+                                                                </div>
+                                                                <div>
+                                                                    <p className="font-bold" style={{color: '#1A3D3D'}}>{member.name}</p>
+                                                                    <p className="text-xs text-gray-600">{member.email}</p>
+                                                                </div>
+                                                            </div>
+                                                            {member.role && (
+                                                                <p className="text-sm mb-2">
+                                                                    <span className="font-semibold">Role:</span> {member.role}
+                                                                </p>
+                                                            )}
+                                                            {member.skills && member.skills.length > 0 && (
+                                                                <div className="flex flex-wrap gap-2 mt-2">
+                                                                    {member.skills.map((skill, idx) => (
+                                                                        <span key={idx} className="text-xs px-2 py-1 rounded" style={{
+                                                                            backgroundColor: '#E6F4F1',
+                                                                            color: '#1A3D3D'
+                                                                        }}>
+                                                                            {skill}
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <button
+                                                            onClick={() => removeTeamMember(selectedProject.id, member.id)}
+                                                            className="text-red-600 hover:text-red-800 font-bold text-sm"
+                                                        >
+                                                            Remove
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Add New Team Member Form */}
+                                    {(selectedProject.teamMembers?.length || 0) < selectedProject.teamSize && (
+                                        <form onSubmit={handleAddTeamMember} className="space-y-4">
+                                            <h4 className="font-bold" style={{color: '#1A3D3D'}}>Add Team Member</h4>
+                                            
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <input
+                                                    type="text"
+                                                    placeholder="Full Name *"
+                                                    required
+                                                    value={teamMemberForm.name}
+                                                    onChange={(e) => setTeamMemberForm({...teamMemberForm, name: e.target.value})}
+                                                    className="border border-gray-300 rounded-lg px-4 py-2"
+                                                />
+                                                <input
+                                                    type="email"
+                                                    placeholder="Email *"
+                                                    required
+                                                    value={teamMemberForm.email}
+                                                    onChange={(e) => setTeamMemberForm({...teamMemberForm, email: e.target.value})}
+                                                    className="border border-gray-300 rounded-lg px-4 py-2"
+                                                />
+                                            </div>
+
+                                            <input
+                                                type="text"
+                                                placeholder="Role (e.g., Frontend Developer, Data Scientist)"
+                                                value={teamMemberForm.role}
+                                                onChange={(e) => setTeamMemberForm({...teamMemberForm, role: e.target.value})}
+                                                className="w-full border border-gray-300 rounded-lg px-4 py-2"
+                                            />
+
+                                            <div>
+                                                <label className="block text-sm font-bold mb-2">Skills</label>
+                                                <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-3">
+                                                    {AVAILABLE_SKILLS.map(skill => (
+                                                        <label key={skill} className="flex items-center gap-2 cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={teamMemberForm.skills.includes(skill)}
+                                                                onChange={(e) => {
+                                                                    const newSkills = e.target.checked 
+                                                                        ? [...teamMemberForm.skills, skill]
+                                                                        : teamMemberForm.skills.filter(s => s !== skill);
+                                                                    setTeamMemberForm({...teamMemberForm, skills: newSkills});
+                                                                }}
+                                                                className="rounded"
+                                                            />
+                                                            <span className="text-xs">{skill}</span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div className="flex gap-3 pt-4">
+                                                <button type="submit" className="btn-primary text-white px-6 py-3 rounded-lg font-bold flex-1">
+                                                    Add Team Member
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={closeTeamModal}
+                                                    className="bg-gray-300 text-gray-700 px-6 py-3 rounded-lg font-bold"
+                                                >
+                                                    Close
+                                                </button>
+                                            </div>
+                                        </form>
+                                    )}
+
+                                    {(selectedProject.teamMembers?.length || 0) >= selectedProject.teamSize && (
+                                        <div className="text-center py-4">
+                                            <p className="text-green-600 font-bold">🎉 Team is complete!</p>
+                                            <button
+                                                onClick={closeTeamModal}
+                                                className="mt-4 bg-gray-300 text-gray-700 px-6 py-3 rounded-lg font-bold"
+                                            >
+                                                Close
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Details Modal */}
+                    {showDetailsModal && (
+                        <div className="modal-overlay" onClick={closeDetailsModal}>
+                            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+                                <div className="p-6 border-b" style={{borderColor: '#E6E7E8'}}>
+                                    <div className="flex items-center justify-between">
+                                        <h3 className="text-2xl font-bold" style={{color: '#1A3D3D'}}>
+                                            {detailsType === 'projects' && 'All Projects'}
+                                            {detailsType === 'owners' && 'Team Owners'}
+                                            {detailsType === 'members' && 'All Team Members'}
+                                        </h3>
+                                        <button
+                                            onClick={closeDetailsModal}
+                                            className="text-gray-500 hover:text-gray-700 text-2xl"
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="p-6">
+                                    {detailsType === 'projects' && (
+                                        <div className="space-y-4">
+                                            {ideas.map(idea => (
+                                                <div key={idea.id} className="border-2 border-gray-200 rounded-lg p-4">
+                                                    <h4 className="font-bold text-lg mb-2" style={{color: '#1A3D3D'}}>{idea.title}</h4>
+                                                    <p className="text-sm mb-2" style={{color: '#54565A'}}>{idea.description}</p>
+                                                    <div className="flex gap-4 text-sm">
+                                                        <span><strong>Owner:</strong> {idea.owner}</span>
+                                                        <span><strong>Team:</strong> {idea.teamMembers?.length || 0}/{idea.teamSize}</span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {detailsType === 'owners' && (
+                                        <div className="space-y-3">
+                                            {getTeamOwners().map((owner, idx) => (
+                                                <div key={idx} className="border-2 border-gray-200 rounded-lg p-4">
+                                                    <p className="font-bold" style={{color: '#1A3D3D'}}>{owner}</p>
+                                                    <p className="text-sm text-gray-600">
+                                                        Projects: {ideas.filter(i => i.owner === owner).length}
+                                                    </p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {detailsType === 'members' && (
+                                        <div className="space-y-3">
+                                            {ideas.map(idea => 
+                                                idea.teamMembers?.map(member => (
+                                                    <div key={member.id} className="border-2 border-gray-200 rounded-lg p-4">
+                                                        <div className="flex items-center gap-3 mb-2">
+                                                            <div className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold" style={{backgroundColor: '#00A878'}}>
+                                                                {member.name.split(' ').map(n => n[0]).join('')}
+                                                            </div>
+                                                            <div>
+                                                                <p className="font-bold" style={{color: '#1A3D3D'}}>{member.name}</p>
+                                                                <p className="text-xs text-gray-600">{member.email}</p>
+                                                            </div>
+                                                        </div>
+                                                        <p className="text-sm"><strong>Project:</strong> {idea.title}</p>
+                                                        {member.role && <p className="text-sm"><strong>Role:</strong> {member.role}</p>}
+                                                    </div>
+                                                ))
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Main Content */}
+                    <main className="flex-1 max-w-7xl mx-auto px-6 py-8 w-full">
+                        <div>
+                            {/* Dashboard Tab */}
+                            {activeTab === 'dashboard' && (
+                                <div className="space-y-8">
+                                    <div className="text-center">
+                                        <h2 className="text-3xl font-bold mb-2" style={{color: '#1A3D3D'}}>Dashboard Overview</h2>
+                                        <p className="text-lg" style={{color: '#54565A'}}>Click on any card to view details</p>
+                                    </div>
+
+                                    {/* Interactive Stats Cards */}
+                                    <div className="grid md:grid-cols-3 gap-6">
+                                        <div 
+                                            className="kyndryl-card stat-card p-8 text-center"
+                                            onClick={() => openDetailsModal('projects')}
+                                        >
+                                            <div className="text-5xl mb-4">📊</div>
+                                            <div className="text-4xl font-bold mb-2" style={{color: '#EE3124'}}>{ideas.length}</div>
+                                            <div className="text-lg font-semibold" style={{color: '#1A3D3D'}}>Total Projects</div>
+                                            <p className="text-sm text-gray-500 mt-2">Click to view all projects</p>
+                                        </div>
+
+                                        <div 
+                                            className="kyndryl-card stat-card p-8 text-center"
+                                            onClick={() => openDetailsModal('owners')}
+                                        >
+                                            <div className="text-5xl mb-4">👤</div>
+                                            <div className="text-4xl font-bold mb-2" style={{color: '#00A878'}}>{getTeamOwners().length}</div>
+                                            <div className="text-lg font-semibold" style={{color: '#1A3D3D'}}>Team Owners</div>
+                                            <p className="text-sm text-gray-500 mt-2">Click to view all owners</p>
+                                        </div>
+
+                                        <div 
+                                            className="kyndryl-card stat-card p-8 text-center"
+                                            onClick={() => openDetailsModal('members')}
+                                        >
+                                            <div className="text-5xl mb-4">👥</div>
+                                            <div className="text-4xl font-bold mb-2" style={{color: '#1A3D3D'}}>{getTotalTeamMembers()}</div>
+                                            <div className="text-lg font-semibold" style={{color: '#1A3D3D'}}>Team Members</div>
+                                            <p className="text-sm text-gray-500 mt-2">Click to view all members</p>
+                                        </div>
+                                    </div>
+
+                                    {/* Quick Overview */}
+                                    <div className="kyndryl-card p-6">
+                                        <h3 className="text-xl font-bold mb-4" style={{color: '#1A3D3D'}}>Projects Overview</h3>
+                                        <div className="space-y-3">
+                                            {ideas.map(idea => (
+                                                <div key={idea.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                                                    <div className="flex-1">
+                                                        <p className="font-bold" style={{color: '#1A3D3D'}}>{idea.title}</p>
+                                                        <p className="text-sm text-gray-600">Owner: {idea.owner}</p>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <div className="px-4 py-2 rounded-lg" style={{
+                                                            backgroundColor: (idea.teamMembers?.length || 0) >= idea.teamSize ? '#00A878' : '#FEE8E6',
+                                                            color: (idea.teamMembers?.length || 0) >= idea.teamSize ? '#FFFFFF' : '#EE3124'
+                                                        }}>
+                                                            <span className="font-bold">{idea.teamMembers?.length || 0}/{idea.teamSize}</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Hackathon Tab */}
+                            {activeTab === 'hackathon' && (
+                                <div className="space-y-8">
+                                    <div className="text-center py-16">
+                                        <div className="text-6xl mb-4">🚀</div>
+                                        <h2 className="text-3xl font-bold mb-4" style={{color: '#1A3D3D'}}>Kyndryl Agentic AI Hackathon 2025</h2>
+                                        <p className="text-lg max-w-2xl mx-auto mb-8" style={{color: '#54565A'}}>
+                                            Discover exciting projects, find your perfect team, and build something amazing!
+                                        </p>
+                                        <div className="flex justify-center gap-4 text-sm">
+                                            <div className="px-6 py-3 rounded-lg" style={{backgroundColor: '#E6F4F1', color: '#1A3D3D'}}>
+                                                <span className="font-bold">{ideas.length}</span> Active Projects
+                                            </div>
+                                            <div className="px-6 py-3 rounded-lg" style={{backgroundColor: '#FEE8E6', color: '#EE3124'}}>
+                                                <span className="font-bold">{members.length}</span> Available Members
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Projects Grid */}
+                                    {ideas.length === 0 ? (
+                                        <div className="text-center py-12">
+                                            <div className="text-4xl mb-4">📋</div>
+                                            <p className="text-gray-500 text-lg mb-4">No projects available yet.</p>
+                                            <button
+                                                onClick={() => setActiveTab('ideas')}
+                                                className="btn-primary text-white px-6 py-3 rounded-lg font-bold"
+                                            >
+                                                Go to Ideas Tab
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                            {ideas.map((idea, index) => (
+                                                <div key={idea.id} className="kyndryl-card p-6 project-card" style={{animationDelay: `${index * 0.1}s`}}>
+                                                    <div className="flex items-start justify-between mb-4">
+                                                        <h3 className="text-xl font-bold flex-1" style={{color: '#1A3D3D'}}>{idea.title}</h3>
+                                                        <div className="px-3 py-1 rounded-full text-xs font-bold" style={{
+                                                            backgroundColor: (idea.teamMembers?.length || 0) >= idea.teamSize ? '#00A878' : '#E6F4F1',
+                                                            color: (idea.teamMembers?.length || 0) >= idea.teamSize ? '#FFFFFF' : '#00A878'
+                                                        }}>
+                                                            {idea.teamMembers?.length || 0}/{idea.teamSize}
+                                                        </div>
+                                                    </div>
+                                                    
+                                                    {idea.description && (
+                                                        <p className="text-sm mb-4" style={{color: '#54565A'}}>{idea.description}</p>
+                                                    )}
+
+                                                    {idea.requiredSkills && idea.requiredSkills.length > 0 && (
+                                                        <div className="mb-4">
+                                                            <p className="text-xs font-bold uppercase tracking-wide mb-2 text-gray-500">Required Skills</p>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                {idea.requiredSkills.slice(0, 3).map((skill, idx) => (
+                                                                    <span key={idx} className="text-xs px-3 py-1.5 rounded-lg font-semibold" style={{
+                                                                        backgroundColor: '#1A3D3D',
+                                                                        color: '#FFFFFF'
+                                                                    }}>
+                                                                        {skill}
+                                                                    </span>
+                                                                ))}
+                                                                {idea.requiredSkills.length > 3 && (
+                                                                    <span className="text-xs px-3 py-1.5 rounded-lg font-semibold" style={{
+                                                                        backgroundColor: '#E6E7E8',
+                                                                        color: '#54565A'
+                                                                    }}>
+                                                                        +{idea.requiredSkills.length - 3}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Team Members Section */}
+                                                    {idea.teamMembers && idea.teamMembers.length > 0 && (
+                                                        <div className="mb-4 pb-4 border-b" style={{borderColor: '#E6E7E8'}}>
+                                                            <p className="text-xs font-bold uppercase tracking-wide mb-2 text-gray-500">Team Members</p>
+                                                            <div className="space-y-2">
+                                                                {idea.teamMembers.slice(0, 2).map(member => (
+                                                                    <div key={member.id} className="flex items-center gap-2">
+                                                                        <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-xs" style={{backgroundColor: '#00A878'}}>
+                                                                            {member.name.split(' ').map(n => n[0]).join('')}
+                                                                        </div>
+                                                                        <div className="flex-1 min-w-0">
+                                                                            <p className="text-sm font-semibold truncate" style={{color: '#1A3D3D'}}>{member.name}</p>
+                                                                            {member.role && <p className="text-xs text-gray-500 truncate">{member.role}</p>}
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                                {idea.teamMembers.length > 2 && (
+                                                                    <p className="text-xs text-gray-500">+{idea.teamMembers.length - 2} more</p>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    <div className="border-t pt-4" style={{borderColor: '#E6E7E8'}}>
+                                                        <p className="text-xs font-bold uppercase tracking-wide mb-1 text-gray-500">Project Owner</p>
+                                                        <p className="text-sm font-semibold" style={{color: '#1A3D3D'}}>{idea.owner}</p>
+                                                    </div>
+
+                                                    <div className="mt-4 pt-4 border-t flex gap-2" style={{borderColor: '#E6E7E8'}}>
+                                                        <button 
+                                                            onClick={() => openTeamModal(idea)}
+                                                            className="flex-1 text-sm font-bold px-4 py-2 rounded-lg transition-all" style={{
+                                                                backgroundColor: '#00A878',
+                                                                color: '#FFFFFF'
+                                                            }}
+                                                        >
+                                                            👥 Manage Team
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Members Tab */}
+                            {activeTab === 'members' && (
+                                <div className="kyndryl-card p-8 max-w-4xl mx-auto">
+                                    <div className="mb-8 pb-6 border-b-4 flex items-center justify-between" style={{borderColor: '#EE3124'}}>
+                                        <div>
+                                            <h2 className="text-2xl font-bold" style={{color: '#1A3D3D'}}>
+                                                {editingMember ? 'Edit Member' : 'Register New Member'}
+                                            </h2>
+                                            <p className="text-gray-600 mt-2">Share your skills and availability</p>
+                                        </div>
+                                        <button
+                                            onClick={() => exportToExcel('members')}
+                                            className="bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700"
+                                        >
+                                            📥 Export Members
+                                        </button>
+                                    </div>
+                                    
+                                    <form onSubmit={handleMemberSubmit} className="space-y-6">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            <div>
+                                                <label className="block text-sm font-semibold mb-2" style={{color: '#1A3D3D'}}>
+                                                    Full Name <span style={{color: '#EE3124'}}>*</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={memberForm.name}
+                                                    onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })}
+                                                    className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg"
+                                                    placeholder="John Doe"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-sm font-semibold mb-2" style={{color: '#1A3D3D'}}>
+                                                    Email <span style={{color: '#EE3124'}}>*</span>
+                                                </label>
+                                                <input
+                                                    type="email"
+                                                    required
+                                                    value={memberForm.email}
+                                                    onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })}
+                                                    className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg"
+                                                    placeholder="john.doe@kyndryl.com"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-sm font-semibold mb-3" style={{color: '#1A3D3D'}}>
+                                                Your Skills <span style={{color: '#EE3124'}}>*</span>
+                                            </label>
+                                            <div className="flex flex-wrap gap-2">
+                                                {AVAILABLE_SKILLS.map(skill => (
+                                                    <button
+                                                        key={skill}
+                                                        type="button"
+                                                        onClick={() => toggleSkill(skill)}
+                                                        className="px-5 py-2.5 rounded-lg text-sm font-semibold transition-all"
+                                                        style={{
+                                                            backgroundColor: memberForm.skills.includes(skill) ? '#1A3D3D' : '#E6E7E8',
+                                                            color: memberForm.skills.includes(skill) ? '#FFFFFF' : '#54565A'
+                                                        }}
+                                                    >
+                                                        {skill}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-sm font-semibold mb-3" style={{color: '#1A3D3D'}}>
+                                                Availability
+                                            </label>
+                                            <div className="grid grid-cols-3 md:grid-cols-7 gap-2">
+                                                {days.map(day => (
+                                                    <button
+                                                        key={day}
+                                                        type="button"
+                                                        onClick={() => toggleDay(day)}
+                                                        className="px-4 py-3 rounded-lg text-sm font-semibold transition-all"
+                                                        style={{
+                                                            backgroundColor: memberForm.availability.includes(day) ? '#00A878' : '#E6E7E8',
+                                                            color: memberForm.availability.includes(day) ? '#FFFFFF' : '#54565A'
+                                                        }}
+                                                    >
+                                                        {day.slice(0, 3)}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-gray-50 rounded-lg p-5">
+                                            <label className="block text-sm font-semibold mb-3" style={{color: '#1A3D3D'}}>
+                                                Hours Available per Week: <span style={{color: '#EE3124', fontSize: '20px'}}>{memberForm.hoursPerWeek}h</span>
+                                            </label>
+                                            <input
+                                                type="range"
+                                                min="5"
+                                                max="40"
+                                                step="5"
+                                                value={memberForm.hoursPerWeek}
+                                                onChange={(e) => setMemberForm({ ...memberForm, hoursPerWeek: parseInt(e.target.value) })}
+                                                className="w-full"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-sm font-semibold mb-2" style={{color: '#1A3D3D'}}>
+                                                Experience & Background
+                                            </label>
+                                            <textarea
+                                                value={memberForm.experience}
+                                                onChange={(e) => setMemberForm({ ...memberForm, experience: e.target.value })}
+                                                rows="4"
+                                                className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg"
+                                                placeholder="Brief description of your experience..."
+                                            />
+                                        </div>
+
+                                        <div className="flex gap-3">
+                                            <button
+                                                type="submit"
+                                                className="flex-1 btn-primary text-white py-4 rounded-lg font-semibold text-lg"
+                                            >
+                                                {editingMember ? 'Update Member' : 'Register Member'}
+                                            </button>
+                                            {editingMember && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setEditingMember(null);
+                                                        setMemberForm({
+                                                            name: '',
+                                                            email: '',
+                                                            skills: [],
+                                                            availability: [],
+                                                            experience: '',
+                                                            hoursPerWeek: 15
+                                                        });
+                                                    }}
+                                                    className="px-8 bg-gray-300 text-gray-700 py-4 rounded-lg font-semibold text-lg hover:bg-gray-400"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            )}
+                                        </div>
+                                    </form>
+
+                                    {/* Members List */}
+                                    {members.length > 0 && (
+                                        <div className="mt-10 pt-8 border-t-2 border-gray-200">
+                                            <div className="flex items-center justify-between mb-6">
+                                                <h3 className="text-xl font-bold" style={{color: '#1A3D3D'}}>Registered Members</h3>
+                                                <span className="px-4 py-2 rounded-full text-sm font-bold" style={{backgroundColor: '#E6E7E8', color: '#1A3D3D'}}>
+                                                    {members.length} Active
+                                                </span>
+                                            </div>
+                                            <div className="grid grid-cols-1 gap-4">
+                                                {members.map(member => (
+                                                    <div key={member.id} className="bg-gray-50 border-2 border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
+                                                        <div className="flex justify-between items-start">
+                                                            <div className="flex-1">
+                                                                <p className="font-bold text-lg" style={{color: '#1A3D3D'}}>{member.name}</p>
+                                                                <p className="text-sm text-gray-600">{member.email}</p>
+                                                                <div className="flex flex-wrap gap-1.5 mt-3">
+                                                                    {member.skills.map(skill => (
+                                                                        <span key={skill} className="text-xs px-3 py-1 rounded-lg font-medium bg-white border border-gray-300">
+                                                                            {skill}
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex gap-2 ml-4">
+                                                                <button
+                                                                    onClick={() => editMember(member)}
+                                                                    className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700"
+                                                                >
+                                                                    ✏️ Edit
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => deleteMember(member.id)}
+                                                                    className="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-700"
+                                                                >
+                                                                    🗑️ Delete
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Ideas Tab */}
+                            {activeTab === 'ideas' && (
+                                <div className="space-y-6">
+                                    <div className="flex justify-between items-center">
+                                        <div>
+                                            <h2 className="text-3xl font-bold" style={{color: '#1A3D3D'}}>Project Ideas</h2>
+                                            <p className="text-lg" style={{color: '#54565A'}}>Manage hackathon projects</p>
+                                        </div>
+                                        <div className="flex gap-3">
+                                            <label className="btn-primary text-white px-6 py-3 rounded-lg font-bold cursor-pointer hover:opacity-90 transition-all">
+                                                📥 Import Ideas
+                                                <input 
+                                                    type="file" 
+                                                    accept=".xlsx,.xls" 
+                                                    onChange={(e) => handleFileUpload(e, 'ideas')}
+                                                    className="hidden"
+                                                />
+                                            </label>
+                                            <button
+                                                onClick={() => exportToExcel('ideas')}
+                                                className="bg-green-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-green-700 transition-all"
+                                            >
+                                                📤 Export
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-6">
+                                        {ideas.map(idea => (
+                                            <div key={idea.id} className="kyndryl-card p-6">
+                                                <div className="flex items-start justify-between mb-4">
+                                                    <div className="flex-1">
+                                                        <h3 className="text-2xl font-bold mb-2" style={{color: '#1A3D3D'}}>{idea.title}</h3>
+                                                        {idea.description && (
+                                                            <p className="text-sm mb-3" style={{color: '#54565A'}}>{idea.description}</p>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex gap-2">
+                                                        <div className="px-4 py-2 rounded-lg" style={{backgroundColor: '#E6F4F1'}}>
+                                                            <span className="text-sm font-bold" style={{color: '#00A878'}}>
+                                                                {idea.teamMembers?.length || 0}/{idea.teamSize}
+                                                            </span>
+                                                        </div>
+                                                        <button
+                                                            onClick={() => openTeamModal(idea)}
+                                                            className="px-4 py-2 rounded-lg font-bold text-sm" style={{
+                                                                backgroundColor: '#00A878',
+                                                                color: '#FFFFFF'
+                                                            }}
+                                                        >
+                                                            Manage Team
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {/* Team Members List */}
+                                                {idea.teamMembers && idea.teamMembers.length > 0 && (
+                                                    <div className="mt-4 pt-4 border-t" style={{borderColor: '#E6E7E8'}}>
+                                                        <p className="text-xs font-bold uppercase tracking-wide mb-3 text-gray-500">Team Members ({idea.teamMembers.length})</p>
+                                                        <div className="grid md:grid-cols-2 gap-3">
+                                                            {idea.teamMembers.map(member => (
+                                                                <div key={member.id} className="border rounded-lg p-3 flex items-center gap-3" style={{borderColor: '#E6E7E8'}}>
+                                                                    <div className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold" style={{backgroundColor: '#00A878'}}>
+                                                                        {member.name.split(' ').map(n => n[0]).join('')}
+                                                                    </div>
+                                                                    <div className="flex-1 min-w-0">
+                                                                        <p className="font-semibold truncate" style={{color: '#1A3D3D'}}>{member.name}</p>
+                                                                        <p className="text-xs text-gray-600 truncate">{member.role || member.email}</p>
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </main>
+
+                    {/* Footer */}
+                    <footer style={{backgroundColor: '#EE3124'}} className="mt-16 py-6">
+                        <div className="max-w-7xl mx-auto px-6 text-center">
+                            <p style={{color: '#FFFFFF'}} className="text-sm">
+                                © 2025 Kyndryl. All rights reserved. | Hackathon Team Builder
+                            </p>
+                        </div>
+                    </footer>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
